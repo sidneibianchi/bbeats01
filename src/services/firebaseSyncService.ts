@@ -308,6 +308,7 @@ export class FirebaseSyncService {
           barsCount: rhythm.barsCount,
           humanize: rhythm.humanize,
           accentSound: rhythm.accentSound,
+          fillCrashSampleId: rhythm.fillCrashSampleId,
         },
         { merge: true }
       );

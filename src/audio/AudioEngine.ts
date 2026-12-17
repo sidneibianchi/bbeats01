@@ -78,8 +78,10 @@ export class AudioEngine {
   private selectedStartPart: SongPartId = 'verse'; // Selected part when stopped ('verse' or 'part_b')
   private targetPartId: SongPartId | null = null;
   private activeFillId: SongPartId | null = null;
+  private queuedFillId: SongPartId | null = null;
+  private fillStartTick: number | null = null;
   private fillEndTick: number | null = null;
-  private fillReturnCrashTick: number | null = null;
+  private returnCrashTick: number | null = null;
   private activeTransitionId: SongPartId | null = null;
   private transitionStartTick: number | null = null;
   private transitionEndTick: number | null = null;
@@ -732,7 +734,13 @@ export class AudioEngine {
       return;
     }
     // Trigger dynamic fill strictly matching the current base part
-    if (!this.activeFillId && !this.isTransitionQueued && !this.isTransitioning && !this.isOutroPlaying) {
+    if (
+      !this.activeFillId &&
+      !this.queuedFillId &&
+      !this.isTransitionQueued &&
+      !this.isTransitioning &&
+      !this.isOutroPlaying
+    ) {
       if (this.basePartId === 'part_c') {
         this.triggerFill('fill_c');
       } else if (this.basePartId === 'part_b') {
@@ -766,7 +774,7 @@ export class AudioEngine {
   // PEDAL 2:
   // IN STOP: TAP -> Alterna PARTE A / PARTE B / PARTE C
   // IN PLAY:
-  // - Em Parte A: 1 toque -> Transição A -> B
+  // - Em Parte A: 1 toque -> Transição A -> B | 2 toques -> Transição A -> C
   // - Em Parte B: 1 toque -> Transição B -> C | 2 toques -> Transição B -> A
   // - Em Parte C: 1 toque -> Transição C -> A | 2 toques -> Transição C -> B
   public handlePedal2Tap(isDoubleTap: boolean = false) {
@@ -806,32 +814,46 @@ export class AudioEngine {
           this.triggerTransition('transition_c_a', 'verse');
         }
       } else {
-        // Em Parte A ('verse'): 1 toque segue para a Parte B
-        this.triggerTransition('transition_a_b', 'part_b');
+        if (isDoubleTap) {
+          // 2 toques rápidos: Segue da Parte A para a Parte C
+          this.triggerTransition('transition_a_c', 'part_c');
+        } else {
+          // 1 toque: Segue da Parte A para a Parte B
+          this.triggerTransition('transition_a_b', 'part_b');
+        }
       }
     }
   }
 
-  // Trigger Fill (Fill A or Fill B) with bar quantization
+  // Queue a fill for the next bar boundary.
   public triggerFill(fillId: SongPartId = 'fill_a') {
-    if (!this.isPlaying || this.isTransitionQueued || this.isTransitioning) return;
-    this.activeFillId = fillId;
-    this.fillReturnCrashTick = null;
-    this.setPartStartTick(fillId);
-    const subPerBar = this.getStepsPerBar();
-    const curSubInBar = this.globalTick % subPerBar;
-    // If tapped late in the bar (last 25% of measure), extend fill to next bar
-    if (curSubInBar >= Math.floor(subPerBar * 0.75)) {
-      this.fillEndTick = this.globalTick + (subPerBar - curSubInBar) + subPerBar;
-    } else {
-      this.fillEndTick = this.globalTick + (subPerBar - curSubInBar);
+    if (
+      !this.isPlaying ||
+      this.activeFillId ||
+      this.queuedFillId ||
+      this.isTransitionQueued ||
+      this.isTransitioning ||
+      this.isOutroPlaying ||
+      this.isOutroQueued
+    ) {
+      return;
     }
+
+    const stepsPerBar = this.getStepsPerBar();
+    const partStartTick = this.partStartTicks.get(this.basePartId) ?? this.globalTick;
+    const elapsedPartTicks = Math.max(0, this.globalTick - partStartTick);
+    const completedBars = Math.floor(elapsedPartTicks / stepsPerBar) + 1;
+    this.queuedFillId = fillId;
+    this.fillStartTick = partStartTick + completedBars * stepsPerBar;
+    this.returnCrashTick = null;
     this.notifyPedalState();
   }
 
   // Trigger Transition (A->B or B->A)
   public triggerTransition(transitionId: SongPartId = 'transition_a_b', targetPart: SongPartId = 'part_b') {
     if (!this.isPlaying || this.isTransitionQueued || this.isTransitioning) return;
+    this.queuedFillId = null;
+    this.fillStartTick = null;
     this.isTransitionQueued = true;
     this.activeTransitionId = transitionId;
     this.targetPartId = targetPart;
@@ -846,6 +868,8 @@ export class AudioEngine {
   // Trigger Outro (Ending) - Waits for the currently playing bar (compasso) to finish first!
   public triggerOutro() {
     if (!this.isPlaying || this.isOutroPlaying || this.isOutroQueued) return;
+    this.queuedFillId = null;
+    this.fillStartTick = null;
     if (this.isTransitionQueued && !this.isTransitioning) {
       this.isTransitionQueued = false;
       this.activeTransitionId = null;
@@ -888,7 +912,9 @@ export class AudioEngine {
     }
     this.isIntroPlaying = partId === 'intro';
     this.activeFillId = null;
-    this.fillReturnCrashTick = null;
+    this.queuedFillId = null;
+    this.fillStartTick = null;
+    this.returnCrashTick = null;
     this.isTransitionQueued = false;
     this.isTransitioning = false;
     this.activeTransitionId = null;
@@ -1006,7 +1032,7 @@ export class AudioEngine {
 
     this.isPlaying = true;
     this.globalTick = 0;
-    this.fillReturnCrashTick = null;
+    this.returnCrashTick = null;
     this.partStartTicks.clear();
     this.nextStepTime = this.ctx.currentTime + 0.05;
 
@@ -1071,8 +1097,10 @@ export class AudioEngine {
     this.globalTick = 0;
     this.partStartTicks.clear();
     this.activeFillId = null;
+    this.queuedFillId = null;
+    this.fillStartTick = null;
     this.fillEndTick = null;
-    this.fillReturnCrashTick = null;
+    this.returnCrashTick = null;
     this.isTransitioning = false;
     this.isTransitionQueued = false;
     this.activeTransitionId = null;
@@ -1171,8 +1199,10 @@ export class AudioEngine {
       this.isOutroPlaying = false;
       this.outroEndTick = null;
       this.activeFillId = null;
+      this.queuedFillId = null;
+      this.fillStartTick = null;
       this.fillEndTick = null;
-      this.fillReturnCrashTick = null;
+      this.returnCrashTick = null;
       this.isTransitioning = false;
       this.isTransitionQueued = false;
       this.activeTransitionId = null;
@@ -1184,11 +1214,25 @@ export class AudioEngine {
       this.callbacks?.onRhythmChanged?.(this.currentProject, this.bpm);
     }
 
+    // Start the queued fill at the next bar boundary.
+    if (
+      this.queuedFillId &&
+      this.fillStartTick !== null &&
+      this.globalTick >= this.fillStartTick
+    ) {
+      this.activeFillId = this.queuedFillId;
+      this.queuedFillId = null;
+      this.fillStartTick = null;
+      this.setPartStartTick(this.activeFillId, this.globalTick);
+      this.fillEndTick = this.globalTick + stepsPerBar;
+      this.notifyPedalState();
+    }
+
     // Fill completion
     if (this.activeFillId && this.fillEndTick !== null && this.globalTick >= this.fillEndTick) {
       this.activeFillId = null;
       this.fillEndTick = null;
-      this.fillReturnCrashTick = this.globalTick;
+      this.returnCrashTick = this.globalTick;
       this.currentPartId = this.basePartId;
       this.notifyPedalState();
     }
@@ -1210,6 +1254,7 @@ export class AudioEngine {
     // Transition completion
     if (this.isTransitioning && this.transitionEndTick !== null && this.globalTick >= this.transitionEndTick) {
       this.isTransitioning = false;
+      this.returnCrashTick = this.globalTick;
       this.transitionStartTick = null;
       this.activeTransitionId = null;
       this.transitionEndTick = null;
@@ -1238,6 +1283,8 @@ export class AudioEngine {
       this.isOutroQueued = false;
       this.isOutroPlaying = true;
       this.activeFillId = null;
+      this.queuedFillId = null;
+      this.fillStartTick = null;
       this.fillEndTick = null;
       this.isTransitioning = false;
       this.isTransitionQueued = false;
@@ -1292,18 +1339,24 @@ export class AudioEngine {
     const beatIndex = Math.floor((tick % stepsPerBar) / subPerBeat) + 1;
     const barIndex = Math.floor(tick / stepsPerBar) + 1;
 
-    const isFillReturn = this.fillReturnCrashTick === tick;
-    const isTransitionStart = this.isTransitioning && this.transitionStartTick === tick;
-    if (isFillReturn || isTransitionStart) {
-      this.synth.playSound('crash', this.masterGain, time, {
-        velocity: 125,
-        tune: 0,
-        decay: 1.2,
-        tone: 0.9,
-        pan: 0.2,
-        volume: 0.9,
-      });
-      if (isFillReturn) this.fillReturnCrashTick = null;
+    const isReturnCrash = this.returnCrashTick === tick;
+    if (isReturnCrash) {
+      const fillCrashSample = this.getTrackAudioBuffer(this.currentProject.fillCrashSampleId);
+      this.synth.playSound(
+        'crash',
+        this.masterGain,
+        time,
+        {
+          velocity: 125,
+          tune: 0,
+          decay: 1.2,
+          tone: 0.9,
+          pan: 0.2,
+          volume: 0.9,
+        },
+        fillCrashSample
+      );
+      this.returnCrashTick = null;
     }
 
     if (this.metronomeEnabled && isQuarterBeat) {

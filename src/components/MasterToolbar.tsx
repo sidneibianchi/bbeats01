@@ -45,6 +45,9 @@ interface MasterToolbarProps {
   onToggleMetronome: () => void;
   onTogglePlayIntroOnStart: () => void;
   onSelectPreset: (preset: SongProject) => void;
+  customSamples: Array<{ id: string; name: string }>;
+  onFillCrashSampleChange: (sampleId: string) => void;
+  onPreviewFillCrashSample: (sampleId: string) => void;
   onOpenCreateModal: () => void;
   onOpenDeleteModal: () => void;
   onExportProject: () => void;
@@ -73,6 +76,9 @@ export const MasterToolbar: React.FC<MasterToolbarProps> = ({
   onToggleMetronome,
   onTogglePlayIntroOnStart,
   onSelectPreset,
+  customSamples,
+  onFillCrashSampleChange,
+  onPreviewFillCrashSample,
   onOpenCreateModal,
   onOpenDeleteModal,
   onExportProject,
@@ -187,6 +193,44 @@ export const MasterToolbar: React.FC<MasterToolbarProps> = ({
               <option value="5/4">5/4 (Ímpar)</option>
               <option value="12/8">12/8 (Blues / Shuffle)</option>
             </select>
+          </div>
+
+          {/* Fill return crash sample */}
+          <div className="flex items-center gap-1.5 bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-1 text-xs">
+            <label htmlFor="fill-crash-sample" className="text-slate-400 font-semibold whitespace-nowrap">
+              Crash no fill:
+            </label>
+            <select
+              id="fill-crash-sample"
+              value={project.fillCrashSampleId || ''}
+              onChange={(e) => onFillCrashSampleChange(e.target.value)}
+              className="max-w-[180px] bg-slate-950 text-slate-200 rounded px-1.5 py-0.5 border border-slate-800 focus:outline-none focus:border-amber-400 cursor-pointer"
+              title="Escolha o som tocado ao voltar do fill"
+            >
+              <option value="">Crash sintetizado</option>
+              {project.fillCrashSampleId &&
+                !customSamples.some((sample) => sample.id === project.fillCrashSampleId) && (
+                  <option value={project.fillCrashSampleId} disabled>
+                    Sample indisponível
+                  </option>
+                )}
+              {customSamples.map((sample) => (
+                <option key={sample.id} value={sample.id}>
+                  {sample.name}
+                </option>
+              ))}
+            </select>
+            {project.fillCrashSampleId && (
+              <button
+                type="button"
+                onClick={() => onPreviewFillCrashSample(project.fillCrashSampleId || '')}
+                className="p-1 text-amber-400 hover:text-amber-300 cursor-pointer"
+                title="Ouvir o sample selecionado"
+                aria-label="Ouvir o sample de crash do fill"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+              </button>
+            )}
           </div>
 
           {/* Padrão Fixo: 1 Compasso em Fusa */}

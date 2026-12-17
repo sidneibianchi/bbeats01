@@ -13,7 +13,7 @@ export interface SampleUsageInfo {
 }
 
 /**
- * Checks if a sample ID or sample name is referenced by any track in any rhythm project.
+ * Checks if a sample ID or sample name is referenced by a track or fill in any rhythm project.
  */
 export function isSampleUsedInRhythms(
   sampleId: string,
@@ -25,9 +25,9 @@ export function isSampleUsedInRhythms(
   const cleanId = (sampleId || '').trim().toLowerCase();
 
   for (const r of rhythms) {
-    if (!r || !r.tracks || !Array.isArray(r.tracks)) continue;
+    if (!r) continue;
 
-    const trackUsesSample = r.tracks.some((t) => {
+    const trackUsesSample = Array.isArray(r.tracks) && r.tracks.some((t) => {
       if (!t) return false;
       // 1. Direct custom sample ID match
       if (t.customSampleId && t.customSampleId.toLowerCase() === cleanId) {
@@ -51,7 +51,9 @@ export function isSampleUsedInRhythms(
       return false;
     });
 
-    if (trackUsesSample) {
+    const fillUsesSample = r.fillCrashSampleId?.toLowerCase() === cleanId;
+
+    if (trackUsesSample || fillUsesSample) {
       const rName = r.name || 'Ritmo sem título';
       if (!rhythmNames.includes(rName)) {
         rhythmNames.push(rName);

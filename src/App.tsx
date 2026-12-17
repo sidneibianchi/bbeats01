@@ -799,7 +799,7 @@ export default function App() {
     // PEDAL 2:
     // IN STOP: TAP -> Alterna PARTE A ➔ PARTE B ➔ PARTE C
     // IN PLAY:
-    // - Em Parte A: 1 toque -> Transição A ➔ B (vai para Parte B)
+    // - Em Parte A: 1 toque -> Transição A ➔ B | 2 toques -> Transição A ➔ C
     // - Em Parte B: 1 toque -> Transição B ➔ C (vai para Parte C) | 2 toques rápidos -> Transição B ➔ A (volta para Parte A)
     // - Em Parte C: 1 toque -> Transição C ➔ A (vai para Parte A) | 2 toques rápidos -> Transição C ➔ B (volta para Parte B)
     const handlePedal2Down = () => {
@@ -830,9 +830,20 @@ export default function App() {
       // IN PLAY:
       const currentBase = stateRef.current.basePartId;
       if (currentBase === 'verse') {
-        // Em Parte A: 1 toque segue para Parte B
-        audioEngine.handlePedal2Tap(false);
-        triggerPedalToast('🦶 Pedal 2: Transição A ➔ B (Vai para Parte B)!');
+        if (pedal2SingleTapTimer !== null) {
+          clearTimeout(pedal2SingleTapTimer);
+          pedal2SingleTapTimer = null;
+          audioEngine.handlePedal2Tap(true);
+          triggerPedalToast('🦶 Pedal 2 (2 Toques Rápidos): Transição A ➔ C (Vai para Parte C)!');
+        } else {
+          pedal2SingleTapTimer = window.setTimeout(() => {
+            pedal2SingleTapTimer = null;
+            if (stateRef.current.isPlaying) {
+              audioEngine.handlePedal2Tap(false);
+              triggerPedalToast('🦶 Pedal 2 (1 Toque): Transição A ➔ B (Vai para Parte B)!');
+            }
+          }, 320);
+        }
       } else if (currentBase === 'part_b') {
         // Em Parte B:
         if (pedal2SingleTapTimer !== null) {
@@ -1088,6 +1099,25 @@ export default function App() {
   const handleHumanizeChange = (humanize: number) => {
     setProject((prev) => ({ ...prev, humanize }));
     audioEngine.setHumanize(humanize);
+  };
+
+  const handleFillCrashSampleChange = (fillCrashSampleId: string) => {
+    setProject((prev) => ({
+      ...prev,
+      fillCrashSampleId: fillCrashSampleId || undefined,
+    }));
+  };
+
+  const handlePreviewFillCrashSample = (sampleId: string) => {
+    const sample = customSamplesList.find((item) => item.id === sampleId);
+    if (!sample) return;
+    audioEngine.triggerInstrument(
+      'custom',
+      { velocity: 125, volume: 0.9 },
+      sample.id,
+      sample.name,
+      'cymbals'
+    );
   };
 
   const handleTimeSignatureChange = (timeSignature: TimeSignature) => {
@@ -1736,7 +1766,8 @@ export default function App() {
   };
 
   const handlePedal2Tap = () => {
-    audioEngine.handlePedal2Tap();
+    pedalActionCallbacksRef.current.onPedal2Down();
+    window.setTimeout(() => pedalActionCallbacksRef.current.onPedal2Up(), 100);
   };
 
   const currentPartData = project.parts[activePartId] || project.parts['verse'];
@@ -1904,6 +1935,9 @@ export default function App() {
           onToggleMetronome={handleToggleMetronome}
           onTogglePlayIntroOnStart={handleTogglePlayIntroOnStart}
           onSelectPreset={handleSelectPreset}
+          customSamples={customSamplesList}
+          onFillCrashSampleChange={handleFillCrashSampleChange}
+          onPreviewFillCrashSample={handlePreviewFillCrashSample}
           onOpenCreateModal={() => setIsCreateRhythmOpen(true)}
           onOpenDeleteModal={() => setIsDeleteRhythmOpen(true)}
           onExportProject={handleExportProjectJson}
@@ -1977,12 +2011,23 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handlePedal2Tap}
+                  title={
+                    isPlaying
+                      ? basePartId === 'part_b'
+                        ? '1 toque: Parte C • 2 toques: Parte A'
+                        : basePartId === 'part_c'
+                        ? '1 toque: Parte A • 2 toques: Parte B'
+                        : '1 toque: Parte B • 2 toques: Parte C'
+                      : 'Alternar a parte inicial'
+                  }
                   className="px-3 py-2 rounded-xl text-xs font-bold bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/40 transition-all cursor-pointer"
                 >
                   {isPlaying
                     ? basePartId === 'part_b'
-                      ? 'Pedal 2: Transição B ➔ A'
-                      : 'Pedal 2: Transição A ➔ B'
+                      ? 'Pedal 2: B ➔ C / B ➔ A'
+                      : basePartId === 'part_c'
+                      ? 'Pedal 2: C ➔ A / C ➔ B'
+                      : 'Pedal 2: A ➔ B / A ➔ C'
                     : selectedStartPart === 'part_b'
                     ? 'Pedal 2: Ir p/ Parte A'
                     : 'Pedal 2: Ir p/ Parte B'}

@@ -129,6 +129,7 @@ export interface SongProject {
   swing: number; // 0% to 50%
   humanize: number; // 0 to 100% micro-timing offset
   accentSound: string; // instrument sound for accent pedal
+  fillCrashSampleId?: string; // Custom sample used for the crash after a fill
   tracks: TrackDefinition[];
   parts: Record<string, SongPartData>;
   defaultStepCount: number;

@@ -179,7 +179,7 @@ export const PedalController: React.FC<PedalControllerProps> = ({
     isHoldingRef.current = false;
   };
 
-  // Pedal 2 Press Handling (Tap: Stop -> Toggle Part A/B; Play -> Transition A->B or B->A)
+  // Pedal 2 Press Handling (Tap: Stop -> Select Part; Play -> Single/double-tap transitions)
   const handlePedal2PressStart = () => {
     handleEnsureFocus();
     setIsPedal2Pressed(true);
@@ -749,7 +749,7 @@ export const PedalController: React.FC<PedalControllerProps> = ({
                 ? '1 toque: vai p/ C • ⚡ 2 toques: volta p/ A'
                 : isPartC
                 ? '1 toque: vai p/ A • ⚡ 2 toques: volta p/ B'
-                : 'Transita da Parte A para a Parte B'}
+                : '1 toque: vai p/ B • ⚡ 2 toques: vai p/ C'}
             </span>
 
             <span className="text-[10px] text-slate-400 mt-1 font-mono">
@@ -793,7 +793,7 @@ export const PedalController: React.FC<PedalControllerProps> = ({
           <strong className="text-purple-300 block mb-1 text-xs">PEDAL 2 (Direito):</strong>
           <div className="space-y-0.5 text-[11px]">
             <div><span className="text-white font-semibold">Parado:</span> 1 Toque alterna entre <strong className="text-cyan-400">Parte A</strong> e <strong className="text-blue-400">Parte B</strong></div>
-            <div><span className="text-white font-semibold">Tocando Parte A:</span> 1 Toque toca a <strong className="text-purple-400">Transição A ➔ B</strong></div>
+            <div><span className="text-white font-semibold">Tocando Parte A:</span> 1 toque: <strong className="text-purple-400">A ➔ B</strong> • 2 toques: <strong className="text-purple-400">A ➔ C</strong></div>
             <div><span className="text-white font-semibold">Tocando Parte B:</span> 1 Toque toca a <strong className="text-purple-400">Transição B ➔ A</strong></div>
           </div>
         </div>
