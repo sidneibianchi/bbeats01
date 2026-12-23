@@ -332,6 +332,10 @@ export default function App() {
   const performLocalSync = async () => {
     setIsSyncing(true);
     try {
+      // Restore cached samples before any network request so offline playback is ready immediately.
+      await audioEngine.initPersistentSamples();
+      setCustomSamplesList(audioEngine.getCustomSamplesList());
+
       // 1. Fetch rhythms from local JSON server (/api/rhythms or public/rhythms.json)
       const remoteRhythms = await fetchRhythmsFromServer();
       const activeRhythmId = await fetchActiveRhythmFromServer();
